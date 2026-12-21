@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import mongoose, { Types } from "mongoose";
 import { ApiError } from "../utils/ApiError.js";
 
 export type Role = "admin" | "operator" | "customer";
@@ -41,13 +42,25 @@ export async function verifyToken(req: Request, _res: Response, next: NextFuncti
     const token = header.slice(7);
     const { payload } = await jwtVerify(token, getJwks(), { issuer: process.env.AUTH_URL });
 
-    const role = payload.role as Role;
-    if (!payload.id || !ROLES.includes(role)) throw new ApiError(401, "Invalid token payload");
+    const id = String(payload.id ?? "");
+    if (!Types.ObjectId.isValid(id)) throw new ApiError(401, "Invalid token payload");
+
+    // The token only proves who the user is. Role and active status come from the database,
+    // so a deactivated account or a changed role takes effect immediately.
+    const user = await mongoose.connection
+      .collection("user")
+      .findOne({ _id: new Types.ObjectId(id) }, { projection: { role: 1, isActive: 1, name: 1, email: 1 } });
+
+    if (!user) throw new ApiError(401, "Account no longer exists");
+    if (user.isActive === false) throw new ApiError(403, "This account has been deactivated");
+
+    const role = (user.role ?? "customer") as Role;
+    if (!ROLES.includes(role)) throw new ApiError(403, "Invalid account role");
 
     req.user = {
-      id: String(payload.id),
-      email: String(payload.email ?? ""),
-      name: String(payload.name ?? ""),
+      id,
+      email: String(user.email ?? payload.email ?? ""),
+      name: String(user.name ?? payload.name ?? ""),
       role,
     };
     next();

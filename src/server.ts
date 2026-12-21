@@ -6,6 +6,9 @@ import morgan from "morgan";
 import { connectDB } from "./config/db.js";
 import { notFound, errorHandler } from "./middlewares/errorHandler.js";
 import { verifyToken, requireRole } from "./middlewares/auth.js";
+import categoryRoutes from "./routes/category.routes.js";
+import areaRoutes from "./routes/area.routes.js";
+import operatorRoutes from "./routes/operator.routes.js";
 
 const app = express();
 
@@ -29,6 +32,10 @@ app.get("/api/me", verifyToken, (req, res) => {
 app.get("/api/admin-only", verifyToken, requireRole("admin"), (_req, res) => {
   res.json({ ok: true });
 });
+
+app.use("/api", categoryRoutes);
+app.use("/api", areaRoutes);
+app.use("/api", operatorRoutes);
 
 // নতুন রুট এই লাইনের উপরে যোগ হবে
 app.use(notFound);
