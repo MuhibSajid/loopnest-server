@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
 import { isValidObjectId } from "mongoose";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { notifyStatus } from "../utils/notify.js";
 import { ApiError } from "../utils/ApiError.js";
 import { Payment, Request as Pickup } from "../models/index.js";
 
@@ -76,10 +77,12 @@ async function verifyAndSettle(body: Record<string, string>) {
     );
   }
   // বারবার callback এলেও রিকোয়েস্ট একবারই PAID হয়
-  await Pickup.updateOne(
+  const paidRequest = await Pickup.findOneAndUpdate(
     { _id: payment.requestId, status: "AWAITING_PAYMENT" },
-    { $set: { status: "PAID", paymentStatus: "PAID" } }
+    { $set: { status: "PAID", paymentStatus: "PAID" } },
+    { returnDocument: "after" }
   );
+  if (paidRequest) await notifyStatus(paidRequest);
   return true;
 }
 

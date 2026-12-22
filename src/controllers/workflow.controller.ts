@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import mongoose, { isValidObjectId, Types } from "mongoose";
 import { z } from "zod";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { notifyStatus } from "../utils/notify.js";
 import { ApiError } from "../utils/ApiError.js";
 import { Request as Pickup, RecyclingCenter } from "../models/index.js";
 import { REQUEST_STATUSES, type RequestStatus } from "../utils/status.js";
@@ -41,6 +42,7 @@ async function move(req: Request, res: Response, from: RequestStatus[], set: Rec
     if (!current) throw new ApiError(404, "Request not found");
     throw new ApiError(409, `Not allowed while status is ${current.status}`);
   }
+  await notifyStatus(data);
   res.json({ success: true, data });
 }
 
@@ -123,6 +125,7 @@ export const collect = asyncHandler(async (req, res) => {
   doc.collectionNotes = body.notes;
   doc.collectionProofImages = body.proofImages;
   await doc.save();
+  await notifyStatus(doc);
   res.json({ success: true, data: doc });
 });
 
@@ -164,5 +167,6 @@ export const recycle = asyncHandler(async (req, res) => {
     doc.completedAt = new Date();
   }
   await doc.save();
+  if (doc.status === "COMPLETED") await notifyStatus(doc);
   res.json({ success: true, data: doc });
 });

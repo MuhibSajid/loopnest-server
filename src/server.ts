@@ -11,6 +11,7 @@ import operatorRoutes from "./routes/operator.routes.js";
 import requestRoutes from "./routes/request.routes.js";
 import workflowRoutes from "./routes/workflow.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
+import miscRoutes from "./routes/misc.routes.js";
 
 const app = express();
 
@@ -33,6 +34,7 @@ app.use("/api", operatorRoutes);
 app.use("/api", requestRoutes);
 app.use("/api", workflowRoutes);
 app.use("/api", paymentRoutes);
+app.use("/api", miscRoutes);
 
 // নতুন রুট এই লাইনের উপরে যোগ হবে
 app.use(notFound);
