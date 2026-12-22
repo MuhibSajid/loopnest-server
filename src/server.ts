@@ -19,6 +19,10 @@ app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_URL }));
 app.use(express.json());
 app.use(morgan("dev"));
+app.use(async (_req, _res, next) => {
+  await connectDB();
+  next();
+});
 
 app.get("/", (_req, res) => {
   res.send("LoopNest API is running");
@@ -40,13 +44,10 @@ app.use("/api", miscRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-const port = Number(process.env.PORT) || 5000;
+// Vercel app-টি export হিসেবে নেয়, লোকালে port-এ চলে
+if (!process.env.VERCEL) {
+  const port = Number(process.env.PORT) || 5000;
+  app.listen(port, () => console.log(`API running on http://localhost:${port}`));
+}
 
-connectDB()
-  .then(() => {
-    app.listen(port, () => console.log(`API running on http://localhost:${port}`));
-  })
-  .catch((err) => {
-    console.error("DB connection failed:", err.message);
-    process.exit(1);
-  });
+export default app;

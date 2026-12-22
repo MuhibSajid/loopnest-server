@@ -7,13 +7,13 @@ import { ApiError } from "../utils/ApiError.js";
 import { Payment, Request as Pickup } from "../models/index.js";
 
 function config() {
-  const { SSL_STORE_ID, SSL_STORE_PASSWORD, SSL_IS_LIVE, SERVER_URL, RENDER_EXTERNAL_URL, CLIENT_URL } = process.env;
+  const { SSL_STORE_ID, SSL_STORE_PASSWORD, SSL_IS_LIVE, SERVER_URL, RENDER_EXTERNAL_URL, CLIENT_URL, VERCEL_PROJECT_PRODUCTION_URL } = process.env;
   if (!SSL_STORE_ID || !SSL_STORE_PASSWORD) throw new ApiError(503, "Payment gateway is not configured");
   return {
     storeId: SSL_STORE_ID,
     password: SSL_STORE_PASSWORD,
     gateway: SSL_IS_LIVE === "true" ? "https://securepay.sslcommerz.com" : "https://sandbox.sslcommerz.com",
-    server: SERVER_URL || RENDER_EXTERNAL_URL || `http://localhost:${process.env.PORT || 5000}`,
+    server: SERVER_URL || RENDER_EXTERNAL_URL || (VERCEL_PROJECT_PRODUCTION_URL && `https://${VERCEL_PROJECT_PRODUCTION_URL}`) || `http://localhost:${process.env.PORT || 5000}`,
     client: CLIENT_URL,
   };
 }
