@@ -1,11 +1,22 @@
 import { randomBytes } from "node:crypto";
+import { isValidObjectId } from "mongoose";
 import type { Request, Response } from "express";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { Area, Category, Request as RequestModel } from "../models/index.js";
-import { createRequestSchema } from "../validators/request.validator.js";
+import { createRequestSchema, listMyRequestsQuerySchema } from "../validators/request.validator.js";
+import type { RequestStatus } from "../utils/status.js";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const CANCELLABLE: RequestStatus[] = ["REQUESTED", "APPROVED", "SCHEDULED"];
+
+function getId(req: Request): string {
+  const id = String(req.params.id);
+  if (!isValidObjectId(id)) throw new ApiError(400, "Invalid request id");
+  return id;
+}
 
 function makeRequestNo() {
   const day = new Date().toISOString().slice(0, 10).replaceAll("-", "");
@@ -51,4 +62,56 @@ export const createRequest = asyncHandler(async (req: Request, res: Response) =>
   });
 
   res.status(201).json({ success: true, message: "Pickup request created", data });
+});
+
+export const listMyRequests = asyncHandler(async (req: Request, res: Response) => {
+  const q = listMyRequestsQuerySchema.parse(req.query);
+
+  const filter: Record<string, unknown> = { customerId: req.user!.id };
+  if (q.status) filter.status = q.status;
+  if (q.search) {
+    const rx = new RegExp(escapeRegex(q.search), "i");
+    filter.$or = [{ requestNo: rx }, { "items.categoryName": rx }, { areaName: rx }];
+  }
+
+  const [data, total] = await Promise.all([
+    RequestModel.find(filter)
+      .sort({ createdAt: q.sort === "newest" ? -1 : 1 })
+      .skip((q.page - 1) * q.limit)
+      .limit(q.limit)
+      .lean(),
+    RequestModel.countDocuments(filter),
+  ]);
+
+  res.json({
+    success: true,
+    data,
+    meta: { page: q.page, limit: q.limit, total, totalPages: Math.ceil(total / q.limit) },
+  });
+});
+
+export const getMyRequest = asyncHandler(async (req: Request, res: Response) => {
+  // customerId ফিল্টারে থাকায় অন্যের রিকোয়েস্ট 404 দেখায়
+  const data = await RequestModel.findOne({ _id: getId(req), customerId: req.user!.id }).lean();
+  if (!data) throw new ApiError(404, "Request not found");
+  res.json({ success: true, data });
+});
+
+export const cancelMyRequest = asyncHandler(async (req: Request, res: Response) => {
+  const own = { _id: getId(req), customerId: req.user!.id };
+
+  // একটি অপারেশনেই যাচাই ও আপডেট, যাতে মাঝখানে স্ট্যাটাস বদলে গেলে বাতিল না হয়
+  const data = await RequestModel.findOneAndUpdate(
+    { ...own, status: { $in: CANCELLABLE } },
+    { $set: { status: "CANCELLED" } },
+    { returnDocument: "after" }
+  ).lean();
+
+  if (!data) {
+    const current = await RequestModel.findOne(own).lean();
+    if (!current) throw new ApiError(404, "Request not found");
+    throw new ApiError(409, `A request with status ${current.status} cannot be cancelled`);
+  }
+
+  res.json({ success: true, message: "Request cancelled", data });
 });

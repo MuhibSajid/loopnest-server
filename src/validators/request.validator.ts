@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REQUEST_STATUSES } from "../utils/status.js";
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 
@@ -22,4 +23,11 @@ export const createRequestSchema = z.object({
   preferredTimeSlot: z.string().trim().min(3).max(40),
   instructions: z.string().trim().max(500).default(""),
   customerPhone: z.string().trim().min(6).max(20).optional(),
+});
+export const listMyRequestsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  search: z.string().trim().max(50).optional(),
+  status: z.enum(REQUEST_STATUSES).optional(),
+  sort: z.enum(["newest", "oldest"]).default("newest"),
 });
