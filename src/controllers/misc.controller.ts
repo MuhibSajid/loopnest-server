@@ -128,9 +128,25 @@ export const stats = asyncHandler(async (req, res) => {
         ]),
   ]);
 
+  // এই তিনটা শুধু Admin ড্যাশবোর্ডের জন্য
+  let adminStats = {};
+  if (role === "admin") {
+    const [totalCustomers, totalOperators, monthlyRequests] = await Promise.all([
+      // role ফাঁকা থাকলে customer ধরা হয় (verifyToken-এর মতো)
+      users().countDocuments({ role: { $in: ["customer", null] } }),
+      users().countDocuments({ role: "operator" }),
+      Pickup.aggregate([
+        { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$createdAt", timezone: "Asia/Dhaka" } }, count: { $sum: 1 } } },
+        { $sort: { _id: 1 } },
+      ]),
+    ]);
+    adminStats = { totalCustomers, totalOperators, monthlyRequests };
+  }
+
   res.json({
     success: true,
     data: {
+      ...adminStats,
       total: byStatus.reduce((n, s) => n + s.count, 0),
       byStatus, byCategory, byArea, monthly,
       weights: weights[0] ?? { collected: 0, recyclable: 0, nonRecyclable: 0 },

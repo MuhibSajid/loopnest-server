@@ -25,6 +25,22 @@ export const createSession = asyncHandler(async (req: Request, res: Response) =>
   if (!doc) throw new ApiError(404, "Request not found");
   if (doc.status !== "AWAITING_PAYMENT" || !doc.finalFee) throw new ApiError(409, "This request is not ready for payment");
 
+  if (await Payment.exists({ requestId: doc._id, status: "PAID" }))
+    throw new ApiError(409, "This request is already paid");
+
+  // ১০ মিনিটের ভেতরে আবার Pay চাপলে নতুন সেশন না খুলে আগেরটাই ফেরত যায়
+  const open = await Payment.findOne({
+    requestId: doc._id,
+    status: "PENDING",
+    amount: doc.finalFee,
+    gatewayUrl: { $exists: true },
+    createdAt: { $gte: new Date(Date.now() - 10 * 60_000) },
+  }).sort({ createdAt: -1 }).lean();
+  if (open) {
+    res.json({ success: true, data: { url: open.gatewayUrl, transactionId: open.transactionId } });
+    return;
+  }
+
   const c = config();
   const transactionId = `TX-${Date.now()}-${randomBytes(4).toString("hex")}`;
   await Payment.create({
@@ -51,6 +67,7 @@ export const createSession = asyncHandler(async (req: Request, res: Response) =>
   if (data.status !== "SUCCESS" || !data.GatewayPageURL)
     throw new ApiError(502, data.failedreason || "Could not start the payment");
 
+  await Payment.updateOne({ transactionId }, { $set: { gatewayUrl: data.GatewayPageURL } });
   await Pickup.updateOne({ _id: doc._id, status: "AWAITING_PAYMENT" }, { $set: { paymentStatus: "PENDING" } });
   res.json({ success: true, data: { url: data.GatewayPageURL, transactionId } });
 });
@@ -71,10 +88,14 @@ async function verifyAndSettle(body: Record<string, string>) {
       v.currency_type === "BDT" &&
       Math.abs(Number(v.currency_amount) - payment.amount) < 0.01;
     if (!ok) return false;
-    await Payment.updateOne(
-      { _id: payment._id, status: { $ne: "PAID" } },
-      { $set: { status: "PAID", method: v.card_type, gatewayResponse: v, paidAt: new Date() } }
-    );
+    const details = { method: v.card_type, gatewayResponse: v, paidAt: new Date() };
+    try {
+      await Payment.updateOne({ _id: payment._id, status: { $ne: "PAID" } }, { $set: { status: "PAID", ...details } });
+    } catch (err) {
+      if ((err as { code?: number }).code !== 11000) throw err;
+      // আরেকটা পেমেন্ট আগেই PAID: এটা রিফান্ডের জন্য আলাদা করে রাখা হয়
+      await Payment.updateOne({ _id: payment._id }, { $set: { status: "DUPLICATE", ...details } });
+    }
   }
   // বারবার callback এলেও রিকোয়েস্ট একবারই PAID হয়
   const paidRequest = await Pickup.findOneAndUpdate(
@@ -113,6 +134,6 @@ export const fail = closeAs("FAILED", "fail");
 export const cancel = closeAs("CANCELLED", "cancel");
 
 export const myPayments = asyncHandler(async (req: Request, res: Response) => {
-  const data = await Payment.find({ customerId: req.user!.id }).select("-gatewayResponse").sort({ createdAt: -1 }).lean();
+  const data = await Payment.find({ customerId: req.user!.id }).select("-gatewayResponse -gatewayUrl").sort({ createdAt: -1 }).lean();
   res.json({ success: true, data });
 });

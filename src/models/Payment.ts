@@ -9,11 +9,18 @@ const paymentSchema = new Schema(
     amount: { type: Number, required: true, min: 0 },
     currency: { type: String, default: "BDT" },
     method: { type: String },
-    status: { type: String, enum: ["PENDING", "PAID", "FAILED", "CANCELLED"], default: "PENDING" },
+    status: { type: String, enum: ["PENDING", "PAID", "FAILED", "CANCELLED", "DUPLICATE"], default: "PENDING" },
+    gatewayUrl: { type: String },
     gatewayResponse: { type: Schema.Types.Mixed },
     paidAt: { type: Date },
   },
   { timestamps: true }
+);
+
+// একটা রিকোয়েস্টে ডেটাবেস একটার বেশি PAID রেকর্ড নেবে না
+paymentSchema.index(
+  { requestId: 1 },
+  { name: "one_paid_per_request", unique: true, partialFilterExpression: { status: "PAID" } }
 );
 
 export const Payment = model("Payment", paymentSchema);
