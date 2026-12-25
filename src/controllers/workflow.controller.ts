@@ -5,7 +5,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { notifyStatus } from "../utils/notify.js";
 import { ApiError } from "../utils/ApiError.js";
 import { Request as Pickup, RecyclingCenter } from "../models/index.js";
-import { REQUEST_STATUSES, type RequestStatus } from "../utils/status.js";
+import { REQUEST_STATUSES, PAYMENT_STATUSES, type RequestStatus } from "../utils/status.js";
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -14,6 +14,7 @@ const listQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(10),
   status: z.enum(REQUEST_STATUSES).optional(),
+  paymentStatus: z.enum(PAYMENT_STATUSES).optional(),
   areaId: id.optional(),
   search: z.string().trim().max(50).optional(),
 });
@@ -50,6 +51,7 @@ export const list = asyncHandler(async (req, res) => {
   const q = listQuery.parse(req.query);
   const filter: Record<string, unknown> = scope(req);
   if (q.status) filter.status = q.status;
+  if (q.paymentStatus) filter.paymentStatus = q.paymentStatus;
   if (q.areaId) filter.areaId = q.areaId;
   if (q.search) {
     const rx = new RegExp(q.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
@@ -73,7 +75,7 @@ export const approve = asyncHandler((req, res) => move(req, res, ["REQUESTED"], 
 
 export const reject = asyncHandler(async (req, res) => {
   const { reason } = z.object({ reason: z.string().trim().min(3).max(300) }).parse(req.body);
-  await move(req, res, ["REQUESTED", "APPROVED"], { status: "REJECTED", rejectionReason: reason });
+  await move(req, res, ["REQUESTED", "APPROVED", "SCHEDULED"], { status: "REJECTED", rejectionReason: reason });
 });
 
 // নিয়োগ বা পুনঃনিয়োগ: সংগ্রহ শুরুর আগে
@@ -154,8 +156,8 @@ export const recycle = asyncHandler(async (req, res) => {
   for (const input of body.items) {
     const item = doc.items.id(input.itemId);
     if (!item) throw new ApiError(400, "Item not found in this request");
-    if (input.recyclableWeight + input.nonRecyclableWeight > (item.actualWeight ?? 0) + 0.001)
-      throw new ApiError(400, `Processed weight exceeds actual weight for ${item.categoryName}`);
+    if (Math.abs(input.recyclableWeight + input.nonRecyclableWeight - (item.actualWeight ?? 0)) > 0.001)
+      throw new ApiError(400, `Processed weight must equal actual weight for ${item.categoryName}`);
     if (input.recyclingCenterId && !(await RecyclingCenter.exists({ _id: input.recyclingCenterId, isActive: true })))
       throw new ApiError(400, "Recycling center is not available");
     const { itemId, ...values } = input;
