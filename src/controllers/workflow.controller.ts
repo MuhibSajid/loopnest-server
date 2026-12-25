@@ -16,6 +16,7 @@ const listQuery = z.object({
   status: z.enum(REQUEST_STATUSES).optional(),
   paymentStatus: z.enum(PAYMENT_STATUSES).optional(),
   areaId: id.optional(),
+  operatorId: id.optional(),
   search: z.string().trim().max(50).optional(),
 });
 
@@ -52,6 +53,7 @@ export const list = asyncHandler(async (req, res) => {
   const filter: Record<string, unknown> = scope(req);
   if (q.status) filter.status = q.status;
   if (q.paymentStatus) filter.paymentStatus = q.paymentStatus;
+  if (q.operatorId && req.user!.role === "admin") filter.operatorId = q.operatorId;
   if (q.areaId) filter.areaId = q.areaId;
   if (q.search) {
     const rx = new RegExp(q.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
