@@ -5,7 +5,9 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { Area, Category, Request as RequestModel } from "../models/index.js";
 import { createRequestSchema, listMyRequestsQuerySchema } from "../validators/request.validator.js";
+import { notifyAdmins } from "../utils/notify.js";
 import type { RequestStatus } from "../utils/status.js";
+
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -61,6 +63,7 @@ export const createRequest = asyncHandler(async (req: Request, res: Response) =>
     estimatedFee,
   });
 
+  await notifyAdmins(data);
   res.status(201).json({ success: true, message: "Pickup request created", data });
 });
 
