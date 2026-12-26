@@ -26,7 +26,7 @@ Node.js, Express 5, TypeScript, MongoDB (Mongoose), Zod, jose, Helmet, CORS, Mor
 REQUESTED → APPROVED → SCHEDULED → COLLECTED → AWAITING_PAYMENT → PAID → COMPLETED
 ```
 
-- A request can be `REJECTED` while requested or approved.
+- A request can be `REJECTED` while requested, approved or scheduled.
 - A request can move to `CANCELLED` from requested, approved or scheduled.
 
 ## Getting started
@@ -128,6 +128,7 @@ All paths below start with `/api`.
 | GET | `/operator/requests`, `/operator/requests/:id` | Assigned requests |
 | PATCH | `/operator/requests/:id/schedule` | Schedule a pickup |
 | PATCH | `/operator/requests/:id/collect` | Record collection |
+| PATCH | `/operator/requests/:id/request-payment` | Send a collected request for payment |
 | PATCH | `/operator/requests/:id/recycle` | Record recycling |
 | GET | `/operator/recycling-centers` | List recycling centers |
 
@@ -136,9 +137,9 @@ All paths below start with `/api`.
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/admin/requests`, `/admin/requests/:id` | All requests |
-| PATCH | `/admin/requests/:id/approve` | Approve |
+| PATCH | `/admin/requests/:id/cancel` | Cancel before collection |
 | PATCH | `/admin/requests/:id/reject` | Reject |
-| PATCH | `/admin/requests/:id/assign` | Assign an operator |
+| PATCH | `/admin/requests/:id/assign` | Assign an operator (approves a new request) |
 | GET, POST | `/admin/categories`, `/admin/areas` | List or create |
 | GET, PATCH, DELETE | `/admin/categories/:id`, `/admin/areas/:id` | View, update or delete |
 | GET | `/admin/operators`, `/admin/operators/:id` | View operators |
