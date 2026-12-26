@@ -18,7 +18,15 @@ const listQuery = z.object({
   areaId: id.optional(),
   operatorId: id.optional(),
   search: z.string().trim().max(50).optional(),
+  sort: z.enum(["newest", "oldest", "pickup"]).default("newest"),
 });
+
+const SORTS = {
+  newest: { createdAt: -1 },
+  oldest: { createdAt: 1 },
+  pickup: { preferredDate: 1, createdAt: 1 },
+} as const;
+
 
 // Operator শুধু নিজের রিকোয়েস্ট পায়, Admin সব পায়
 function scope(req: Request): Record<string, unknown> {
@@ -60,7 +68,7 @@ export const list = asyncHandler(async (req, res) => {
     filter.$or = [{ requestNo: rx }, { customerName: rx }, { customerEmail: rx }];
   }
   const [data, total] = await Promise.all([
-    Pickup.find(filter).sort({ createdAt: -1 }).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
+        Pickup.find(filter).sort(SORTS[q.sort]).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
     Pickup.countDocuments(filter),
   ]);
   res.json({ success: true, data, meta: { page: q.page, limit: q.limit, total, totalPages: Math.ceil(total / q.limit) } });
