@@ -128,10 +128,10 @@ export const stats = asyncHandler(async (req, res) => {
         ]),
   ]);
 
-  // এই তিনটা শুধু Admin ড্যাশবোর্ডের জন্য
+  // এগুলো শুধু Admin ড্যাশবোর্ডের জন্য
   let adminStats = {};
   if (role === "admin") {
-    const [totalCustomers, totalOperators, monthlyRequests] = await Promise.all([
+    const [totalCustomers, totalOperators, monthlyRequests, byCenter] = await Promise.all([
       // role ফাঁকা থাকলে customer ধরা হয় (verifyToken-এর মতো)
       users().countDocuments({ role: { $in: ["customer", null] } }),
       users().countDocuments({ role: "operator" }),
@@ -139,8 +139,15 @@ export const stats = asyncHandler(async (req, res) => {
         { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$createdAt", timezone: "Asia/Dhaka" } }, count: { $sum: 1 } } },
         { $sort: { _id: 1 } },
       ]),
+      Pickup.aggregate([
+        { $unwind: "$items" },
+        { $match: { "items.recyclingCenterId": { $ne: null } } },
+        { $group: { _id: "$items.recyclingCenterId", weight: { $sum: "$items.recyclableWeight" } } },
+        { $lookup: { from: RecyclingCenter.collection.name, localField: "_id", foreignField: "_id", as: "center" } },
+        { $project: { _id: { $ifNull: [{ $first: "$center.name" }, "Deleted center"] }, weight: 1 } },
+      ]),
     ]);
-    adminStats = { totalCustomers, totalOperators, monthlyRequests };
+    adminStats = { totalCustomers, totalOperators, monthlyRequests, byCenter };
   }
 
   res.json({

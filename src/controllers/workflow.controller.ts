@@ -73,7 +73,10 @@ export const details = asyncHandler(async (req, res) => {
 });
 
 /* ---------- Admin ---------- */
-export const approve = asyncHandler((req, res) => move(req, res, ["REQUESTED"], { status: "APPROVED" }));
+// সংগ্রহ শুরুর আগে Admin বাতিল করতে পারে
+export const cancel = asyncHandler((req, res) =>
+  move(req, res, ["REQUESTED", "APPROVED", "SCHEDULED"], { status: "CANCELLED" })
+);
 
 export const reject = asyncHandler(async (req, res) => {
   const { reason } = z.object({ reason: z.string().trim().min(3).max(300) }).parse(req.body);
@@ -87,7 +90,13 @@ export const assign = asyncHandler(async (req, res) => {
     .collection("user")
     .findOne({ _id: new Types.ObjectId(operatorId), role: "operator", isActive: { $ne: false } });
   if (!op) throw new ApiError(400, "Operator is not available");
-  await move(req, res, ["APPROVED", "SCHEDULED"], { operatorId, operatorName: String(op.name) });
+  const set = { operatorId, operatorName: String(op.name) };
+
+  // নতুন রিকোয়েস্টে operator বাছলেই approve হয়
+  if (await Pickup.exists({ ...own(req), status: "REQUESTED" }))
+    return move(req, res, ["REQUESTED"], { ...set, status: "APPROVED" });
+
+  await move(req, res, ["APPROVED", "SCHEDULED"], set);
 });
 
 /* ---------- Operator ---------- */
@@ -124,7 +133,7 @@ export const collect = asyncHandler(async (req, res) => {
   if (fee <= 0) throw new ApiError(400, "Total weight must be greater than zero");
 
   doc.finalFee = round2(fee);
-  doc.status = "AWAITING_PAYMENT";
+  doc.status = "COLLECTED";
   doc.collectedAt = new Date();
   doc.collectionNotes = body.notes;
   doc.collectionProofImages = body.proofImages;
@@ -132,6 +141,11 @@ export const collect = asyncHandler(async (req, res) => {
   await notifyStatus(doc);
   res.json({ success: true, data: doc });
 });
+
+// সংগ্রহের পর পেমেন্টের জন্য পাঠানো
+export const requestPayment = asyncHandler((req, res) =>
+  move(req, res, ["COLLECTED"], { status: "AWAITING_PAYMENT" })
+);
 
 // পেমেন্টের পর রিসাইক্লিং; সব আইটেম হয়ে গেলে COMPLETED
 export const recycle = asyncHandler(async (req, res) => {
